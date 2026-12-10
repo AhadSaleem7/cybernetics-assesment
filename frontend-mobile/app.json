@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "StockFlow Mobile",
+    "slug": "stockflow-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "stockflow",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.stockflow.mobile",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#4f46e5"
+      },
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE"
+      ]
+    },
+    "plugins": [
+      "expo-router"
+    ],
+    "extra": {
+      "apiUrl": "http://10.0.2.2:5001/api/v1"
+    }
+  }
+}
