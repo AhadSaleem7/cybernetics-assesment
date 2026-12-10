@@ -1,0 +1,422 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::Serverless-2016-10-31",
+  "Description": "StockFlow Production Serverless Stack — Cognito (Email OTP), API Gateway, AWS Lambda, DynamoDB Single-Table, Private S3, and Amplify Hosting (Zero EC2).",
+  "Parameters": {
+    "EnvironmentName": {
+      "Type": "String",
+      "Default": "prod",
+      "AllowedValues": ["dev", "staging", "prod"],
+      "Description": "Deployment environment name"
+    },
+    "JwtSecret": {
+      "Type": "String",
+      "NoEcho": true,
+      "Default": "change-me-via-sam-parameter-overrides",
+      "Description": "HMAC secret for backend session tokens & OTP signing"
+    },
+    "RazorpayKeyId": {
+      "Type": "String",
+      "Default": "rzp_test_placeholder",
+      "Description": "Razorpay Test Key ID"
+    },
+    "RazorpayKeySecret": {
+      "Type": "String",
+      "NoEcho": true,
+      "Default": "rzp_test_secret_placeholder",
+      "Description": "Razorpay Test Key Secret"
+    },
+    "SesFromEmail": {
+      "Type": "String",
+      "Default": "noreply@stockflow.example.com",
+      "Description": "Verified Amazon SES sender email for OTP and alert notifications"
+    },
+    "CorsOrigin": {
+      "Type": "String",
+      "Default": "*",
+      "Description": "Allowed CORS origin for API Gateway and S3 pre-signed URLs"
+    },
+    "GitHubRepoUrl": {
+      "Type": "String",
+      "Default": "",
+      "Description": "Optional GitHub repository URL for AWS Amplify Next.js hosting"
+    },
+    "GitHubAccessToken": {
+      "Type": "String",
+      "NoEcho": true,
+      "Default": "",
+      "Description": "Optional GitHub PAT for AWS Amplify branch auto-deploy"
+    }
+  },
+  "Conditions": {
+    "CreateAmplifyApp": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            { "Ref": "GitHubRepoUrl" },
+            ""
+          ]
+        }
+      ]
+    }
+  },
+  "Globals": {
+    "Function": {
+      "Runtime": "nodejs22.x",
+      "Timeout": 29,
+      "MemorySize": 512,
+      "Architectures": ["x86_64"],
+      "Environment": {
+        "Variables": {
+          "NODE_ENV": "production",
+          "USE_LOCAL_MOCK_AWS": "false",
+          "DYNAMODB_TABLE_NAME": { "Ref": "StockFlowTable" },
+          "S3_PRIVATE_BUCKET_NAME": { "Ref": "StockFlowPrivateBucket" },
+          "COGNITO_USER_POOL_ID": { "Ref": "StockFlowUserPool" },
+          "COGNITO_CLIENT_ID": { "Ref": "StockFlowUserPoolClient" },
+          "JWT_SECRET": { "Ref": "JwtSecret" },
+          "RAZORPAY_KEY_ID": { "Ref": "RazorpayKeyId" },
+          "RAZORPAY_KEY_SECRET": { "Ref": "RazorpayKeySecret" },
+          "SES_FROM_EMAIL": { "Ref": "SesFromEmail" },
+          "CORS_ORIGIN": { "Ref": "CorsOrigin" }
+        }
+      }
+    }
+  },
+  "Resources": {
+    "StockFlowTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "TableName": {
+          "Fn::Sub": "StockFlowTable-${EnvironmentName}"
+        },
+        "BillingMode": "PAY_PER_REQUEST",
+        "PointInTimeRecoverySpecification": {
+          "PointInTimeRecoveryEnabled": true
+        },
+        "AttributeDefinitions": [
+          { "AttributeName": "PK", "AttributeType": "S" },
+          { "AttributeName": "SK", "AttributeType": "S" },
+          { "AttributeName": "GSI1PK", "AttributeType": "S" },
+          { "AttributeName": "GSI1SK", "AttributeType": "S" }
+        ],
+        "KeySchema": [
+          { "AttributeName": "PK", "KeyType": "HASH" },
+          { "AttributeName": "SK", "KeyType": "RANGE" }
+        ],
+        "GlobalSecondaryIndexes": [
+          {
+            "IndexName": "GSI1",
+            "KeySchema": [
+              { "AttributeName": "GSI1PK", "KeyType": "HASH" },
+              { "AttributeName": "GSI1SK", "KeyType": "RANGE" }
+            ],
+            "Projection": {
+              "ProjectionType": "ALL"
+            }
+          }
+        ]
+      }
+    },
+    "StockFlowPrivateBucket": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "BucketName": {
+          "Fn::Sub": "stockflow-private-${EnvironmentName}-${AWS::AccountId}"
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        },
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "AES256"
+              }
+            }
+          ]
+        },
+        "CorsConfiguration": {
+          "CorsRules": [
+            {
+              "AllowedHeaders": ["*"],
+              "AllowedMethods": ["GET", "PUT", "POST", "HEAD"],
+              "AllowedOrigins": [{ "Ref": "CorsOrigin" }],
+              "MaxAge": 3600
+            }
+          ]
+        }
+      }
+    },
+    "StockFlowUserPool": {
+      "Type": "AWS::Cognito::UserPool",
+      "Properties": {
+        "UserPoolName": {
+          "Fn::Sub": "StockFlowUserPool-${EnvironmentName}"
+        },
+        "UsernameAttributes": ["email"],
+        "AutoVerifiedAttributes": ["email"],
+        "MfaConfiguration": "OFF",
+        "AccountRecoverySetting": {
+          "RecoveryMechanisms": [
+            { "Name": "verified_email", "Priority": 1 }
+          ]
+        },
+        "VerificationMessageTemplate": {
+          "DefaultEmailOption": "CONFIRM_WITH_CODE",
+          "EmailSubject": "StockFlow Verification Code (OTP)",
+          "EmailMessage": "Your StockFlow email verification OTP code is {####}."
+        },
+        "Policies": {
+          "PasswordPolicy": {
+            "MinimumLength": 8,
+            "RequireLowercase": true,
+            "RequireUppercase": true,
+            "RequireNumbers": true,
+            "RequireSymbols": false
+          }
+        },
+        "Schema": [
+          {
+            "Name": "email",
+            "AttributeDataType": "String",
+            "Mutable": true,
+            "Required": true
+          },
+          {
+            "Name": "name",
+            "AttributeDataType": "String",
+            "Mutable": true,
+            "Required": true
+          },
+          {
+            "Name": "role",
+            "AttributeDataType": "String",
+            "Mutable": true,
+            "Required": false
+          }
+        ],
+        "LambdaConfig": {
+          "DefineAuthChallenge": { "Fn::GetAtt": ["CognitoDefineAuthChallengeFn", "Arn"] },
+          "CreateAuthChallenge": { "Fn::GetAtt": ["CognitoCreateAuthChallengeFn", "Arn"] },
+          "VerifyAuthChallengeResponse": { "Fn::GetAtt": ["CognitoVerifyAuthChallengeFn", "Arn"] }
+        }
+      }
+    },
+    "StockFlowUserPoolClient": {
+      "Type": "AWS::Cognito::UserPoolClient",
+      "Properties": {
+        "ClientName": {
+          "Fn::Sub": "StockFlowClient-${EnvironmentName}"
+        },
+        "UserPoolId": { "Ref": "StockFlowUserPool" },
+        "GenerateSecret": false,
+        "ExplicitAuthFlows": [
+          "ALLOW_CUSTOM_AUTH",
+          "ALLOW_USER_PASSWORD_AUTH",
+          "ALLOW_USER_SRP_AUTH",
+          "ALLOW_REFRESH_TOKEN_AUTH"
+        ],
+        "PreventUserExistenceErrors": "ENABLED"
+      }
+    },
+    "CognitoDefineAuthChallengeFn": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "../backend/",
+        "Handler": "src/cognito/defineAuthChallenge.handler",
+        "Description": "Cognito CUSTOM_AUTH trigger for Email OTP login"
+      }
+    },
+    "CognitoCreateAuthChallengeFn": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "../backend/",
+        "Handler": "src/cognito/createAuthChallenge.handler",
+        "Description": "Generates and emails 6-digit login OTP via SES",
+        "Policies": [
+          {
+            "SESCrudPolicy": {
+              "IdentityName": "*"
+            }
+          }
+        ]
+      }
+    },
+    "CognitoVerifyAuthChallengeFn": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "../backend/",
+        "Handler": "src/cognito/verifyAuthChallenge.handler",
+        "Description": "Verifies 6-digit email OTP during Cognito login"
+      }
+    },
+    "DefineAuthInvokePerm": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "FunctionName": { "Ref": "CognitoDefineAuthChallengeFn" },
+        "Action": "lambda:InvokeFunction",
+        "Principal": "cognito-idp.amazonaws.com",
+        "SourceArn": { "Fn::GetAtt": ["StockFlowUserPool", "Arn"] }
+      }
+    },
+    "CreateAuthInvokePerm": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "FunctionName": { "Ref": "CognitoCreateAuthChallengeFn" },
+        "Action": "lambda:InvokeFunction",
+        "Principal": "cognito-idp.amazonaws.com",
+        "SourceArn": { "Fn::GetAtt": ["StockFlowUserPool", "Arn"] }
+      }
+    },
+    "VerifyAuthInvokePerm": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "FunctionName": { "Ref": "CognitoVerifyAuthChallengeFn" },
+        "Action": "lambda:InvokeFunction",
+        "Principal": "cognito-idp.amazonaws.com",
+        "SourceArn": { "Fn::GetAtt": ["StockFlowUserPool", "Arn"] }
+      }
+    },
+    "StockFlowHttpApi": {
+      "Type": "AWS::Serverless::HttpApi",
+      "Properties": {
+        "StageName": { "Ref": "EnvironmentName" },
+        "CorsConfiguration": {
+          "AllowOrigins": [{ "Ref": "CorsOrigin" }],
+          "AllowHeaders": ["Content-Type", "Authorization", "X-Requested-With"],
+          "AllowMethods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+          "MaxAge": 3600
+        }
+      }
+    },
+    "StockFlowApiFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "FunctionName": {
+          "Fn::Sub": "StockFlowApi-${EnvironmentName}"
+        },
+        "CodeUri": "../backend/",
+        "Handler": "src/handler.handler",
+        "Description": "StockFlow Express-on-Lambda REST & SSE API handler",
+        "Policies": [
+          {
+            "DynamoDBCrudPolicy": {
+              "TableName": { "Ref": "StockFlowTable" }
+            }
+          },
+          {
+            "S3CrudPolicy": {
+              "BucketName": { "Ref": "StockFlowPrivateBucket" }
+            }
+          },
+          {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "cognito-idp:SignUp",
+                  "cognito-idp:ConfirmSignUp",
+                  "cognito-idp:ResendConfirmationCode",
+                  "cognito-idp:InitiateAuth",
+                  "cognito-idp:RespondToAuthChallenge",
+                  "cognito-idp:AdminGetUser",
+                  "cognito-idp:AdminUpdateUserAttributes",
+                  "ses:SendEmail",
+                  "ses:SendRawEmail"
+                ],
+                "Resource": "*"
+              }
+            ]
+          }
+        ],
+        "Events": {
+          "ApiProxy": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "StockFlowHttpApi" },
+              "Path": "/{proxy+}",
+              "Method": "ANY"
+            }
+          },
+          "ApiRoot": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "StockFlowHttpApi" },
+              "Path": "/",
+              "Method": "ANY"
+            }
+          }
+        }
+      }
+    },
+    "StockFlowAmplifyApp": {
+      "Type": "AWS::Amplify::App",
+      "Condition": "CreateAmplifyApp",
+      "Properties": {
+        "Name": {
+          "Fn::Sub": "StockFlow-Web-${EnvironmentName}"
+        },
+        "Repository": { "Ref": "GitHubRepoUrl" },
+        "AccessToken": { "Ref": "GitHubAccessToken" },
+        "Platform": "WEB_COMPUTE",
+        "EnvironmentVariables": [
+          {
+            "Name": "NEXT_PUBLIC_API_URL",
+            "Value": {
+              "Fn::Sub": "https://${StockFlowHttpApi}.execute-api.${AWS::Region}.amazonaws.com/${EnvironmentName}/api/v1"
+            }
+          },
+          {
+            "Name": "AMPLIFY_MONOREPO_APP_ROOT",
+            "Value": "frontend-web"
+          }
+        ]
+      }
+    },
+    "StockFlowAmplifyBranch": {
+      "Type": "AWS::Amplify::Branch",
+      "Condition": "CreateAmplifyApp",
+      "Properties": {
+        "AppId": { "Fn::GetAtt": ["StockFlowAmplifyApp", "AppId"] },
+        "BranchName": "main",
+        "EnableAutoBuild": true,
+        "Stage": "PRODUCTION"
+      }
+    }
+  },
+  "Outputs": {
+    "ApiEndpoint": {
+      "Description": "API Gateway HTTP API base URL",
+      "Value": {
+        "Fn::Sub": "https://${StockFlowHttpApi}.execute-api.${AWS::Region}.amazonaws.com/${EnvironmentName}"
+      }
+    },
+    "CognitoUserPoolId": {
+      "Description": "AWS Cognito User Pool ID",
+      "Value": { "Ref": "StockFlowUserPool" }
+    },
+    "CognitoClientId": {
+      "Description": "AWS Cognito App Client ID",
+      "Value": { "Ref": "StockFlowUserPoolClient" }
+    },
+    "DynamoDBTableName": {
+      "Description": "DynamoDB Single Table Name",
+      "Value": { "Ref": "StockFlowTable" }
+    },
+    "S3PrivateBucketName": {
+      "Description": "Private S3 Bucket Name (Pre-signed URLs only)",
+      "Value": { "Ref": "StockFlowPrivateBucket" }
+    },
+    "AmplifyWebUrl": {
+      "Condition": "CreateAmplifyApp",
+      "Description": "Hosted Next.js Web App URL on AWS Amplify",
+      "Value": {
+        "Fn::Sub": "https://main.${StockFlowAmplifyApp.DefaultDomain}"
+      }
+    }
+  }
+}
