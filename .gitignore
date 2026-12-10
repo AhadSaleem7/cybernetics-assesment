@@ -1,0 +1,49 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Environments
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Next.js
+frontend-web/.next/
+frontend-web/out/
+frontend-web/build/
+
+# Expo / React Native
+frontend-mobile/.expo/
+frontend-mobile/dist/
+frontend-mobile/web-build/
+frontend-mobile/android/
+frontend-mobile/ios/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+
+# AWS SAM
+.aws-sam/
+infra/.aws-sam/
+samconfig.toml
+
+# Testing & Coverage
+coverage/
+tests/coverage/
+backend/coverage/
+playwright-report/
+test-results/
+
+# Logs & OS
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.DS_Store
+Thumbs.db
+*.log
