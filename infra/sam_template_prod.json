@@ -72,8 +72,6 @@
           "USE_LOCAL_MOCK_AWS": "false",
           "DYNAMODB_TABLE_NAME": { "Ref": "StockFlowTable" },
           "S3_PRIVATE_BUCKET_NAME": { "Ref": "StockFlowPrivateBucket" },
-          "COGNITO_USER_POOL_ID": { "Ref": "StockFlowUserPool" },
-          "COGNITO_CLIENT_ID": { "Ref": "StockFlowUserPoolClient" },
           "JWT_SECRET": { "Ref": "JwtSecret" },
           "RAZORPAY_KEY_ID": { "Ref": "RazorpayKeyId" },
           "RAZORPAY_KEY_SECRET": { "Ref": "RazorpayKeySecret" },
@@ -302,6 +300,12 @@
         "CodeUri": "../backend/",
         "Handler": "src/handler.handler",
         "Description": "StockFlow Express-on-Lambda REST & SSE API handler",
+        "Environment": {
+          "Variables": {
+            "COGNITO_USER_POOL_ID": { "Ref": "StockFlowUserPool" },
+            "COGNITO_CLIENT_ID": { "Ref": "StockFlowUserPoolClient" }
+          }
+        },
         "Policies": [
           {
             "DynamoDBCrudPolicy": {
