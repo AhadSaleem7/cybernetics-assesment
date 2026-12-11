@@ -15,6 +15,7 @@ backend/.local-data.json
 frontend-web/.next/
 frontend-web/out/
 frontend-web/build/
+frontend-web/next-env.d.ts
 
 # Expo / React Native
 frontend-mobile/.expo/

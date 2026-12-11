@@ -4,6 +4,8 @@ const crypto = require('crypto');
 
 const DATA_FILE = path.resolve(__dirname, '../../.local-data.json');
 
+const clone = (val) => (val === undefined ? undefined : JSON.parse(JSON.stringify(val)));
+
 class LocalStore {
   constructor() {
     this.items = new Map();
@@ -71,7 +73,7 @@ class LocalStore {
     const input = command.input || {};
 
     if (name === 'PutCommand') {
-      const item = structuredClone(input.Item);
+      const item = clone(input.Item);
       this.items.set(this._key(item.PK, item.SK), item);
       this._saveToDisk();
       return {};
@@ -79,7 +81,7 @@ class LocalStore {
 
     if (name === 'GetCommand') {
       const item = this.items.get(this._key(input.Key.PK, input.Key.SK));
-      return { Item: item ? structuredClone(item) : undefined };
+      return { Item: item ? clone(item) : undefined };
     }
 
     if (name === 'DeleteCommand') {
@@ -92,7 +94,7 @@ class LocalStore {
       const requests = Object.values(input.RequestItems || {}).flat();
       for (const req of requests) {
         if (req.PutRequest) {
-          const item = structuredClone(req.PutRequest.Item);
+          const item = clone(req.PutRequest.Item);
           this.items.set(this._key(item.PK, item.SK), item);
         } else if (req.DeleteRequest) {
           this.items.delete(this._key(req.DeleteRequest.Key.PK, req.DeleteRequest.Key.SK));
@@ -116,7 +118,7 @@ class LocalStore {
       }
       this.items.set(key, existing);
       this._saveToDisk();
-      return { Attributes: structuredClone(existing) };
+      return { Attributes: clone(existing) };
     }
 
     if (name === 'QueryCommand') {
@@ -161,12 +163,12 @@ class LocalStore {
       if (input.Limit && results.length > input.Limit) {
         results = results.slice(0, input.Limit);
       }
-      return { Items: results.map((r) => structuredClone(r)), Count: results.length };
+      return { Items: results.map((r) => clone(r)), Count: results.length };
     }
 
     if (name === 'ScanCommand') {
       const results = Array.from(this.items.values());
-      return { Items: results.map((r) => structuredClone(r)), Count: results.length };
+      return { Items: results.map((r) => clone(r)), Count: results.length };
     }
 
     throw new Error(`Unsupported local DynamoDB command: ${name}`);
