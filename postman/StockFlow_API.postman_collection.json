@@ -8,7 +8,7 @@
   "variable": [
     {
       "key": "baseUrl",
-      "value": "http://localhost:5001/api/v1"
+      "value": "https://faf94z4i95.execute-api.ap-southeast-2.amazonaws.com/prod/api/v1"
     },
     {
       "key": "token",
@@ -40,9 +40,9 @@
           "request": {
             "method": "GET",
             "url": {
-              "raw": "http://localhost:5001/health",
+              "raw": "https://faf94z4i95.execute-api.ap-southeast-2.amazonaws.com/prod/health",
               "host": [
-                "http://localhost:5001"
+                "https://faf94z4i95.execute-api.ap-southeast-2.amazonaws.com/prod"
               ],
               "path": [
                 "health"

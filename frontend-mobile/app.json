@@ -22,7 +22,7 @@
       "expo-router"
     ],
     "extra": {
-      "apiUrl": "http://10.0.2.2:5001/api/v1"
+      "apiUrl": "https://faf94z4i95.execute-api.ap-southeast-2.amazonaws.com/prod/api/v1"
     }
   }
 }
