@@ -1,6 +1,7 @@
 const { EventEmitter } = require('events');
 const eventsController = require('../backend/src/controllers/eventsController');
 const realtimeBus = require('../backend/src/utils/realtimeBus');
+const { handler: lambdaHandler } = require('../backend/src/handler');
 const { localStore, createTestServer, createVerifiedUserAndLogin } = require('./helpers/testClient');
 
 describe('Extended Coverage — Tasks, Payments, Notifications, Uploads, Health & SSE', () => {
@@ -186,5 +187,24 @@ describe('Extended Coverage — Tasks, Payments, Notifications, Uploads, Health 
     realtimeBus.publish('LOW_STOCK_ALERT', { sku: 'NOTIF-1' });
     expect(chunks.some((c) => c.includes('LOW_STOCK_ALERT'))).toBe(true);
     req.emit('close');
+  });
+
+  it('strips API Gateway HTTP API stage prefix in Lambda handler', async () => {
+    const event = {
+      version: '2.0',
+      routeKey: 'ANY /{proxy+}',
+      rawPath: '/prod/health',
+      rawQueryString: '',
+      headers: { host: 'example.execute-api.ap-southeast-2.amazonaws.com' },
+      requestContext: {
+        http: { method: 'GET', path: '/prod/health', sourceIp: '127.0.0.1' },
+        stage: 'prod',
+      },
+      isBase64Encoded: false,
+    };
+    const res = await lambdaHandler(event, {});
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.service).toBe('stockflow-api');
   });
 });

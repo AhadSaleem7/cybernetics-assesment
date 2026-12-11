@@ -16,6 +16,7 @@ const { notificationRouter, adminRouter, eventRouter } = require('./routes/syste
 function createApp(options = {}) {
   const app = express();
 
+  app.set('trust proxy', 1);
   app.use(helmet());
   app.use(
     cors({
@@ -31,6 +32,15 @@ function createApp(options = {}) {
   }
 
   app.use(blockInjectionPayloads);
+
+  app.get('/', (_req, res) => {
+    res.status(200).json({
+      success: true,
+      service: 'stockflow-api',
+      health: '/health',
+      apiBase: '/api/v1',
+    });
+  });
 
   app.get('/health', (_req, res) => {
     res.status(200).json({

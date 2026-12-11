@@ -3,6 +3,7 @@ const path = require('path');
 module.exports = {
   rootDir: path.resolve(__dirname, '..'),
   testEnvironment: 'node',
+  modulePathIgnorePatterns: ['<rootDir>/infra/.aws-sam/'],
   modulePaths: [path.resolve(__dirname, '../backend/node_modules')],
   moduleNameMapper: {
     '^uuid$': path.resolve(__dirname, '../backend/node_modules/uuid/dist/cjs/index.js'),
